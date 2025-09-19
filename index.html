@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chat Consórcio - Interativo</title>
+  <style>
+    :root{
+      --accent: #0b63e5;
+      --bot-bg: #e8f0fe;
+      --user-bg: #0b63e5;
+      --header-bg: #0a3e7c; 
+      --header-height: 60px;
+    }
+    *{box-sizing: border-box}
+    body{
+      margin:0;
+      font-family: Arial, Helvetica, sans-serif;
+      background:#f0f2f5;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    .chat-header {
+      width: 100%;
+      height: var(--header-height);
+      background-color: var(--header-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .chat-header img {
+      max-height: 80%;
+      width: auto;
+    }
+    .chat-shell{
+      width: 100%;
+      height: calc(100vh - var(--header-height));
+      background:#fff;
+      display:flex;
+      flex-direction:column;
+      overflow:hidden;
+    }
+    .messages {
+      padding:16px;
+      flex:1;
+      overflow-y:auto;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      background: linear-gradient(#ffffff, #fbfbfb);
+    }
+    .row {
+      display:flex;
+      align-items:flex-end;
+      width:100%;
+      max-width: 100%;
+    }
+    .row.user-row {
+      justify-content: flex-end;
+    }
+    .bubble {
+      padding:10px 14px;
+      border-radius:10px;
+      word-break:break-word;
+      flex-shrink: 1;
+      max-width: 85%;
+    }
+    .bubble.bot {
+      background: var(--bot-bg);
+      color:#000;
+      align-self:flex-start;
+      border-bottom-left-radius: 2px;
+    }
+    .bubble.user {
+      background: var(--user-bg);
+      color:#fff;
+      border-bottom-right-radius: 2px;
+    }
+    .check-spot {
+      width:24px;
+      height: 24px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      color: var(--accent);
+      font-size:14px;
+      flex-shrink: 0;
+      margin-left: 4px;
+    }
+    .typing {
+      font-style:italic;
+      color:#777;
+      padding: 6px 8px;
+      border-radius:8px;
+      background:transparent;
+    }
+    .answer-area {
+      padding:10px;
+      border-top:1px solid #e6e6e6;
+      background:#fafafa;
+      position: relative;
+    }
+    .answer-area .control {
+      width:100%;
+      padding:10px;
+      font-size:14px;
+      border-radius:8px;
+      border:1px solid #ccc;
+    }
+    .options {
+      display:flex;
+      gap:8px;
+      margin-top:8px;
+    }
+    .option-btn {
+      flex:1;
+      padding:10px;
+      border-radius:8px;
+      border:none;
+      background:var(--accent);
+      color:#fff;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .option-btn.secondary {
+      background:#6b7280;
+    }
+    input[type="text"], select {
+      width:100%;
+      border:1px solid #ccc;
+      border-radius:8px;
+      padding:10px;
+      font-size:14px;
+    }
+    .messages::-webkit-scrollbar{ width:8px; }
+    .messages::-webkit-scrollbar-thumb{ background: rgba(0,0,0,0.08); border-radius:8px; }
+    .autocomplete-wrapper {
+        position: relative;
+    }
+    .autocomplete-results {
+        position: absolute;
+        bottom: 100%;
+        left: 0;
+        right: 0;
+        max-height: 200px;
+        overflow-y: auto;
+        background: #fff;
+        border: 1px solid #ccc;
+        border-bottom: none;
+        border-radius: 8px 8px 0 0;
+        z-index: 10;
+        box-shadow: 0 -4px 10px rgba(0,0,0,0.1);
+    }
+    .autocomplete-item {
+        padding: 10px;
+        cursor: pointer;
+    }
+    .autocomplete-item:hover {
+        background-color: #f0f0f0;
+    }
+    .autocomplete-item.no-result {
+        color: #777;
+        cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <div class="chat-header">
+    <img src="https://multimarcas-site-static.storage.googleapis.com/img/logo-white.webp" alt="Logo Multimarcas Consórcios">
+  </div>
+  <div class="chat-shell" role="application" aria-label="Chat de Simulação de Consórcio">
+    <div class="messages" id="messages" aria-live="polite"></div>
+    <div class="answer-area" id="answerArea"></div>
+  </div>
+  <script>
+    const messagesEl = document.getElementById('messages');
+    const answerArea = document.getElementById('answerArea');
+    let CIDADES_BRASIL = [];
+    const perguntas = [
+      { id: 'nome', tipo: 'input', texto: 'Qual seu nome e sobrenome?' },
+      { id: 'telefone', tipo: 'input', texto: 'Telefone com DDD para contato (ex: (11) 9XXXX-XXXX)' },
+      { id: 'email', tipo: 'input', texto: 'Qual o seu melhor email?' },
+      { id: 'cidade', tipo: 'autocomplete', texto: 'Em qual cidade você mora?' },
+      { id: 'credito', tipo: 'input', texto: 'Qual o valor do crédito que você precisa? (ex: R$ 250 mil)' },
+      { id: 'adesao', tipo: 'input', texto: 'E qual valor você teria disponível para pagar a parcela de adesão (entrada)?' },
+      { id: 'parcela', tipo: 'input', texto: 'Qual o valor de parcela que você pode pagar? (ex: R$ 5 mil)' },
+      { id: 'darlance', tipo: 'opcao', texto: 'Você pretende dar um lance?', opcoes: ['Sim','Não'] },
+      { id: 'lancevalor', tipo: 'input', texto: 'Qual seria o valor do lance?', condicional: { id:'darlance', valor:'Sim' } },
+      { id: 'consorcioAntes', tipo: 'opcao', texto: 'Você já fez consórcio antes?', opcoes: ['Sim','Não'] }
+    ];
+    let step = 0;
+    const respostas = {};
+    async function carregarCidades() {
+        try {
+            const response = await fetch('cidades.json');
+            if (!response.ok) throw new Error('Não foi possível carregar o arquivo de cidades.');
+            const cidades = await response.json();
+            CIDADES_BRASIL = cidades.map(c => `${c.nome}-${c.uf}`).sort();
+            console.log(`${CIDADES_BRASIL.length} cidades carregadas com sucesso!`);
+        } catch (error) {
+            console.error('Erro ao carregar cidades:', error);
+            CIDADES_BRASIL = ["São Paulo-SP", "Rio de Janeiro-RJ", "Belo Horizonte-MG"];
+            addRow('Não foi possível carregar a lista de cidades. Usando lista de exemplo.', 'bot');
+        }
+    }
+    function scrollToBottom() { setTimeout(() => { messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior: 'smooth' }); }, 0); }
+    function addRow(text, who='bot') {
+      const row = document.createElement('div');
+      row.className = 'row';
+      if (who === 'user') row.classList.add('user-row');
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble ' + (who === 'bot' ? 'bot' : 'user');
+      bubble.innerText = text;
+      row.appendChild(bubble);
+      if(who === 'user') {
+          const checkSpot = document.createElement('div');
+          checkSpot.className = 'check-spot';
+          checkSpot.innerHTML = '&#10003;';
+          row.appendChild(checkSpot);
+      }
+      messagesEl.appendChild(row);
+      scrollToBottom();
+    }
+    function showTypingAndThen(text, cb) {
+      const typingRow = document.createElement('div');
+      typingRow.className = 'row';
+      const typingBubble = document.createElement('div');
+      typingBubble.className = 'typing';
+      typingBubble.innerText = 'Digitando...';
+      typingRow.appendChild(typingBubble);
+      messagesEl.appendChild(typingRow);
+      scrollToBottom();
+      setTimeout(() => {
+        typingRow.remove();
+        addRow(text, 'bot');
+        if(cb) cb();
+      }, 900);
+    }
+    function validarNome(nome) { const nomeLimpo = nome.trim(); const contemEspaco = nomeLimpo.includes(' '); const semNumeros = !/\d/.test(nomeLimpo); return contemEspaco && semNumeros && nomeLimpo.length > 4; }
+    function validarTelefone(telefone) { const numeros = telefone.replace(/\D/g, ''); if (numeros.length < 10 || numeros.length > 11) return false; const ddd = parseInt(numeros.substring(0, 2), 10); const dddsValidos = [11,12,13,14,15,16,17,18,19,21,22,24,27,28,31,32,33,34,35,37,38,41,42,43,44,45,46,47,48,49,51,53,54,55,61,62,63,64,65,66,67,68,69,71,73,74,75,77,79,81,82,83,84,85,86,87,88,89,91,92,93,94,95,96,97,98,99]; return dddsValidos.includes(ddd); }
+    function validarEmail(email) { const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/; return re.test(email); }
+    function enviarParaRDStation(dados) { const payload = { "token_rdstation": "06363d5c7f244fea5647aea7ee0e2c97", "identificador": "forms-chat", "email": dados.email, "name": dados.nome, "phone": dados.telefone, "cf_nome_completo": dados.nome, "cf_telefone_2": dados.telefone, "cf_e_mail_2": dados.email, "cf_cidade_endereco": dados.cidade, "cf_valor_do_credito": dados.credito, "cf_valor_de_adesao": dados.adesao, "cf_parcela_chat": dados.parcela, "cf_lance_chat": dados.darlance, "cf_valor_do_lance_chat": dados.lancevalor || "Não informado", "cf_pagina_de_conversao": document.referrer || "Acesso Direto", "cf_voce_ja_fez_um_consorcio": dados.consorcioAntes }; fetch('https://www.rdstation.com.br/api/1.2/conversions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(response => { if (!response.ok) console.error('Falha ao enviar para o RD Station', response); return response.json(); }).then(data => console.log('Lead enviado com sucesso para o RD Station!', data)).catch(error => console.error('Erro na requisição para o RD Station:', error)); }
+    function clearAnswerArea() { answerArea.innerHTML = ''; }
+    function renderInputFor(pergunta) {
+      clearAnswerArea();
+      if (pergunta.tipo === 'input') { const input = document.createElement('input'); input.type = 'text'; input.id = 'textAnswer'; input.className = 'control'; input.placeholder = 'Digite aqui...'; input.addEventListener('keypress', onInputKeyPress); answerArea.appendChild(input); input.focus(); }
+      if (pergunta.tipo === 'opcao') { const wrapper = document.createElement('div'); wrapper.className = 'options'; pergunta.opcoes.forEach(op => { const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'option-btn' + (op === 'Não' ? ' secondary' : ''); btn.innerText = op; btn.addEventListener('click', () => onOptionSelected(op)); wrapper.appendChild(btn); }); answerArea.appendChild(wrapper); }
+      if (pergunta.tipo === 'autocomplete') { const wrapper = document.createElement('div'); wrapper.className = 'autocomplete-wrapper'; const input = document.createElement('input'); input.type = 'text'; input.className = 'control'; input.placeholder = 'Digite o nome da sua cidade...'; const resultsWrapper = document.createElement('div'); resultsWrapper.className = 'autocomplete-results'; wrapper.appendChild(resultsWrapper); wrapper.appendChild(input); answerArea.appendChild(wrapper); input.focus(); input.addEventListener('input', () => { const searchTerm = input.value.toLowerCase().trim(); resultsWrapper.innerHTML = ''; if (searchTerm.length < 2) return; const filteredCities = CIDADES_BRASIL.filter(c => c.toLowerCase().includes(searchTerm)).slice(0, 10); if (filteredCities.length > 0) { filteredCities.forEach(city => { const item = document.createElement('div'); item.className = 'autocomplete-item'; item.innerText = city; item.addEventListener('click', () => { addUserResponse(city); respostas[pergunta.id] = city; step++; processNext(); }); resultsWrapper.appendChild(item); }); } else { const noResult = document.createElement('div'); noResult.className = 'autocomplete-item no-result'; noResult.innerText = 'Nenhuma cidade encontrada'; resultsWrapper.appendChild(noResult); } }); }
+    }
+    function onInputKeyPress(e) { if (e.key !== 'Enter') return; const inputEl = e.target; const val = inputEl.value.trim(); if (!val) return; const current = perguntas[step]; addUserResponse(val); inputEl.value = ''; if (current.id === 'nome') { if (!validarNome(val)) { addRow('Parece que esse nome não é válido. Vamos tentar de novo?', 'bot'); showTypingAndThen(current.texto); return; } } if (current.id === 'telefone') { if (!validarTelefone(val)) { addRow('Tem alguma coisa errada com esse telefone. Vamos tentar de novo?', 'bot'); showTypingAndThen(current.texto); return; } } if (current.id === 'email') { if (!validarEmail(val)) { addRow('Email inválido. Vamos tentar de novo?', 'bot'); showTypingAndThen(current.texto); return; } } respostas[current.id] = val; step++; processNext(); }
+    function onOptionSelected(optionValue) { const current = perguntas[step]; addUserResponse(optionValue); respostas[current.id] = optionValue; step++; processNext(); }
+    function addUserResponse(text) { addRow(text, 'user'); }
+    function processNext() {
+      clearAnswerArea();
+      while (step < perguntas.length) { const q = perguntas[step]; if (q.condicional) { const { id, valor } = q.condicional; if (respostas[id] !== valor) { step++; continue; } } break; }
+      if (step >= perguntas.length) { showTypingAndThen('Obrigado! Seus dados foram registrados. Em breve um de nossos consultores entrará em contato.', () => { clearAnswerArea(); console.log('Respostas coletadas:', respostas); enviarParaRDStation(respostas); setTimeout(() => { window.location.href = 'https://www.instagram.com/multimarcasconsorcios/'; }, 2000); }); return; }
+      const pergunta = perguntas[step];
+      showTypingAndThen(pergunta.texto, () => { renderInputFor(pergunta); });
+    }
+    function startChat() { carregarCidades().then(() => { showTypingAndThen('Que bom ter você por aqui! Tenho algumas perguntas para encontrar o consórcio ideal para você', () => { processNext(); }); }); }
+    startChat();
+  </script>
+</body>
+</html>
